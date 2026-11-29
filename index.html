@@ -363,12 +363,24 @@
       let legs = null;
       let lastItineraryArgs = null; // re-shown by Cancel (TripProgress) without re-planning
 
+      // Covers the screen with the loading modal while `fn` runs, but only when `needed`
+      // (i.e. the map would otherwise sit empty). Nested calls reuse the one already up.
+      let loadingOn = false;
+      async function withLoading(needed, subtitle, fn) {
+        if (!needed || loadingOn) return fn();
+        loadingOn = true;
+        loading.show({ subtitle });
+        try { return await fn(); } finally { await loading.hide(); loadingOn = false; }
+      }
+
       async function enterLeg(index) {
         const leg = legs[index];
-        if (leg.floor !== loadedFloor) {
-          await showFloor(leg.floor);
-          loadedFloor = leg.floor;
-        }
+        await withLoading(leg.floor !== loadedFloor, `${mainName(leg.fromNode)} → ${mainName(leg.toNode)}`, async () => {
+          if (leg.floor !== loadedFloor) {
+            await showFloor(leg.floor);
+            loadedFloor = leg.floor;
+          }
+        });
         view.setRoute(leg.fromNode.id, leg.toNode.id); // also places the "you are here" dot at the leg's start
         progress.setLeg(index);
         updateLocation(leg, 0);
@@ -451,8 +463,8 @@
         itinerary.startBtn.onclick = async () => {
           itinerary.hide();
           legs = planToLegs(plan, { startNode, destNode, startFloor, destFloor });
-          loading.show({ subtitle: `${mainName(startNode)} → ${mainName(destNode)}` }); // covers the map while it loads
-          try {
+          // Always shown on Start (even if the floor is preloaded): it's a nice transition into the trip.
+          await withLoading(true, `${mainName(startNode)} → ${mainName(destNode)}`, async () => {
             if (!legs || !legs.length) { // same node picked twice, or no plan — just reveal the map as-is
               setMapVisible(true);
               if (startFloor !== loadedFloor) {
@@ -466,9 +478,7 @@
             progress.setLegs(legs);
             progress.show();
             await enterLeg(0);
-          } finally {
-            await loading.hide();
-          }
+          });
         };
         itinerary.cancelBtn.onclick = () => {
           itinerary.hide();
