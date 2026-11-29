@@ -6,6 +6,7 @@ import { DisclaimerModal } from './DisclaimerModal.js';
 import { TripPlanner } from './TripPlanner.js';
 import { ItineraryView } from './ItineraryView.js';
 import { TripProgress } from './TripProgress.js';
+import { LoadingModal } from './LoadingModal.js';
 import { loadFloorData, buildRouteNodes, buildPathIndex } from './core/FloorDataLoader.js';
 import { planTrip, planToLegs } from './core/routePlanner.js';
 import * as events from './core/events.js';
@@ -23,6 +24,7 @@ const Satellite = {
   TripPlanner,
   ItineraryView,
   TripProgress,
+  LoadingModal,
   loadFloorData,
   buildRouteNodes,
   buildPathIndex,
@@ -34,6 +36,6 @@ const Satellite = {
 export default Satellite;
 export {
   THREE, SatelliteView, RouteSelector, RouteControls,
-  DisclaimerModal, TripPlanner, ItineraryView, TripProgress,
+  DisclaimerModal, TripPlanner, ItineraryView, TripProgress, LoadingModal,
   loadFloorData, buildRouteNodes, buildPathIndex, planTrip, planToLegs, events,
 };

@@ -218,7 +218,14 @@ export function distanceToPolygon(point, polygon) {
 // The point inside a polygon that is farthest from every edge — the visual
 // "center" of a room even when it is L-shaped and the centroid falls outside.
 // Returns the point and that clearance (the inscribed circle radius).
-export function poleOfInaccessibility(polygon) {
+// `holes` are polygons the point must stay out of and away from — rooms drawn
+// inside this one, whose own (taller) boxes would otherwise cover the label.
+export function poleOfInaccessibility(polygon, holes = []) {
+  const clearance = (p) => {
+    let d = distanceToPolygon(p, polygon);
+    for (const hole of holes) d = Math.min(d, -distanceToPolygon(p, hole)); // positive outside a hole
+    return d;
+  };
   const b = polygonBounds(polygon);
   const w = b.maxX - b.minX;
   const h = b.maxZ - b.minZ;
@@ -227,7 +234,7 @@ export function poleOfInaccessibility(polygon) {
   for (let i = 0; i <= N; i++) {
     for (let j = 0; j <= N; j++) {
       const p = { x: b.minX + (w * i) / N, z: b.minZ + (h * j) / N };
-      const d = distanceToPolygon(p, polygon);
+      const d = clearance(p);
       if (d > best.d) best = { ...p, d };
     }
   }
@@ -237,12 +244,13 @@ export function poleOfInaccessibility(polygon) {
     for (let i = -2; i <= 2; i++) {
       for (let j = -2; j <= 2; j++) {
         const p = { x: c.x + i * step, z: c.z + j * step };
-        const d = distanceToPolygon(p, polygon);
+        const d = clearance(p);
         if (d > best.d) best = { ...p, d };
       }
     }
     step *= 0.5;
   }
+  if (holes.length && best.d <= 0) return poleOfInaccessibility(polygon); // the holes fill it — fall back to the plain center
   return { x: best.x, z: best.z, radius: Math.max(0, best.d) };
 }
 

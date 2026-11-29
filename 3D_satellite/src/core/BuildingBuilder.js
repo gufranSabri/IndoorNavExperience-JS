@@ -272,10 +272,18 @@ function buildRooms(floorDoc, projector) {
     if (room.status && room.status !== 'active') continue;
     const world = cleanPolygon((room.polygon || []).map((p) => projector.toWorldArr(p)));
     if (world.length < 3) continue;
-    candidates.push({ room, world, pole: poleOfInaccessibility(world), area: Math.abs(signedArea(world)) });
+    const pole = poleOfInaccessibility(world);
+    candidates.push({ room, world, pole, area: Math.abs(signedArea(world)) });
+  }
+  // A room drawn inside another is taller (see NEST_LIFT below), so the outer room's
+  // label / center must not land on top of it — recompute each outer room's pole with
+  // the rooms nested inside it as holes. (`pole` above, the plain one, still drives the nesting test.)
+  for (const c of candidates) {
+    const inside = candidates.filter((o) => o !== c && o.area < c.area && pointInPolygon(o.pole, c.world));
+    c.center = inside.length ? poleOfInaccessibility(c.world, inside.map((o) => o.world)) : c.pole;
   }
 
-  for (const { room, world, pole, area } of candidates) {
+  for (const { room, world, pole, center, area } of candidates) {
     const nest = candidates.filter((o) => o.room !== room && o.area > area && pointInPolygon(pole, o.world)).length;
     const lift = nest * NEST_LIFT;
 
@@ -302,8 +310,8 @@ function buildRooms(floorDoc, projector) {
       polygon: world,
       bounds: polygonBounds(world),
       area: Math.abs(signedArea(world)),
-      center: { x: pole.x, z: pole.z },
-      radius: pole.radius,
+      center: { x: center.x, z: center.z },
+      radius: center.radius,
     };
 
     if (profile.mode === RENDER_MODE.NONE) {

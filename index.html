@@ -129,8 +129,10 @@
     import {
       SatelliteView,
       DisclaimerModal, TripPlanner, ItineraryView, TripProgress,
-      loadFloorData, buildRouteNodes, buildPathIndex, planTrip, planToLegs,
+      loadFloorData, buildRouteNodes, buildPathIndex, planTrip, planToLegs, LoadingModal,
     } from './3D_satellite/src/index.js';
+    import { buildSpatialIndex, placeInView } from './3D_satellite/src/core/spatial.js';
+    import { mainName, labelKey } from './3D_satellite/src/core/FloorDataLoader.js';
     import qrcodegen from './3D_satellite/src/vendor/qrcodegen.js';
 
     // Root ("/", no ?building=) shows a building picker instead of the map;
@@ -159,7 +161,7 @@
     }
 
     async function loadBuildingsManifest() {
-      const res = await fetch(BUILDINGS_JSON_URL);
+      const res = await fetch(BUILDINGS_JSON_URL, { cache: 'no-cache' });
       if (!res.ok) throw new Error(`Failed to fetch ${BUILDINGS_JSON_URL}: ${res.status} ${res.statusText}`);
       const doc = await res.json();
       return doc.Buildings || doc.buildings || [];
@@ -232,7 +234,7 @@
         // Not deduped by name: the trip planner lists a name once, but needs every same-named node to pick the nearest.
         const nodes = buildRouteNodes(data).filter((n) => n.reachable);
         const pathIndex = buildPathIndex(data.paths);
-        return { url: floor.url, name: floor.name, nodes, pathIndex };
+        return { url: floor.url, name: floor.name, nodes, pathIndex, spatial: buildSpatialIndex(data.boundary, nodes) };
       }));
     }
 
@@ -344,6 +346,7 @@
       });
       const itinerary = new ItineraryView(document.getElementById('itinerary-root'));
       const progress = new TripProgress(tripProgressRoot);
+      const loading = new LoadingModal(document.body, { logoUrl: './assets/logo.png' });
 
       // ---- trip runner: walks `legs` one at a time, driving the map's own
       // single-floor route machinery (view.setRoute / view.seek) per leg,
@@ -364,9 +367,22 @@
         }
         view.setRoute(leg.fromNode.id, leg.toNode.id); // also places the "you are here" dot at the leg's start
         progress.setLeg(index);
+        updateLocation(leg, 0);
       }
 
-      progress.onSeek = (p) => view.seek(p);
+      // "Current Location: Floor X, Passing by <place>" for the dot's spot along the leg.
+      function updateLocation(leg, fraction) {
+        const seen = placeInView(leg.floor, leg.route, fraction);
+        // The place in view is where this step is heading → "Approaching", not "Passing by".
+        const approaching = !!seen && labelKey(seen.node.displayLabel || seen.node.label) === labelKey(leg.toNode.displayLabel || leg.toNode.label);
+        progress.setLocation({ floor: leg.floor.name, place: seen?.name, approaching });
+      }
+
+      progress.onSeek = (p) => {
+        view.seek(p);
+        const leg = legs?.[progress.legIndex];
+        if (leg) updateLocation(leg, p);
+      };
       progress.onBack = () => {
         if (progress.legIndex === 0) return;
         enterLeg(progress.legIndex - 1);
@@ -399,19 +415,24 @@
         itinerary.startBtn.onclick = async () => {
           itinerary.hide();
           legs = planToLegs(plan, { startNode, destNode, startFloor, destFloor });
-          if (!legs || !legs.length) { // same node picked twice, or no plan — just reveal the map as-is
-            setMapVisible(true);
-            if (startFloor !== loadedFloor) {
-              await showFloor(startFloor);
-              loadedFloor = startFloor;
+          loading.show({ subtitle: `${mainName(startNode)} → ${mainName(destNode)}` }); // covers the map while it loads
+          try {
+            if (!legs || !legs.length) { // same node picked twice, or no plan — just reveal the map as-is
+              setMapVisible(true);
+              if (startFloor !== loadedFloor) {
+                await showFloor(startFloor);
+                loadedFloor = startFloor;
+              }
+              if (startNode) view.setUserNode(startNode.id);
+              return;
             }
-            if (startNode) view.setUserNode(startNode.id);
-            return;
+            setMapVisible(true);
+            progress.setLegs(legs);
+            progress.show();
+            await enterLeg(0);
+          } finally {
+            await loading.hide();
           }
-          setMapVisible(true);
-          progress.setLegs(legs);
-          progress.show();
-          await enterLeg(0);
         };
         itinerary.cancelBtn.onclick = () => {
           itinerary.hide();

@@ -488,7 +488,10 @@ export class SatelliteView {
 
     const end = this.routeRenderer.pointAt(length);
     // The pin stands on the destination room's roof so it is never hidden behind walls.
-    const pinY = destRoom ? BASE_HEIGHT + destRoom.height : this._surfaceY(end.x, end.z);
+    // ...and above any taller room drawn inside it (a nested room's roof is higher), or the pin ends up buried.
+    let roofH = destRoom ? destRoom.height : -Infinity;
+    for (const room of this.building.rooms) if (room.height > roofH && pointInPolygon(end, room.polygon)) roofH = room.height;
+    const pinY = roofH > -Infinity ? BASE_HEIGHT + roofH : this._surfaceY(end.x, end.z);
     this.destinationPin.set({ x: end.x, y: pinY, z: end.z }, splitName(this.nodeById.get(destinationId)?.label).main);
     this.labels.setHidden(destPlace ? [destPlace.id] : []);
     this.labels.setEmphasized(startPlace ? [startPlace.id] : []);

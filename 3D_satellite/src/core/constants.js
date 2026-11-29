@@ -266,3 +266,7 @@ export const BRAND_FONTS = [
 export const BRAND_FONT = BRAND_FONTS[0].name;
 
 // 0 1 7 8 11 14
+// ---- "Passing by" ------------------------------------------------------
+// The location pill names the nearest place whose door is in unobstructed view;
+// a door farther away than this (meters) isn't "passing by" (see core/spatial.js).
+export const MAX_VIEW_METERS = 10;

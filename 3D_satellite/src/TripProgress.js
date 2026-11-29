@@ -44,6 +44,18 @@ const STYLE = `
 .wf-progress-cancel:hover { background: #e8463a; }
 .wf-progress-cancel:active { background: #c62a1f; }
 
+/* thin "where am I" pill under the next-step pill */
+.wf-progress-location {
+  display: flex; align-items: center; gap: 8px; width: fit-content; max-width: 100%; margin: 8px auto 0; padding: 0 14px; height: 30px;
+  font-size: 12.5px; color: var(--muted);
+}
+.wf-progress-location[hidden] { display: none; }
+.wf-progress-loc-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #4285f4; animation: wf-progress-loc-pulse 2s ease-out infinite; }
+@keyframes wf-progress-loc-pulse { 0% { box-shadow: 0 0 0 0 rgba(66,133,244,.6); } 100% { box-shadow: 0 0 0 8px rgba(66,133,244,0); } }
+@media (prefers-reduced-motion: reduce) { .wf-progress-loc-dot { animation: none; } }
+.wf-progress-loc-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-progress-loc-text strong { color: var(--text); font-weight: 650; }
+
 /* ---- bottom card: slider row, then Previous / arrived buttons ---- */
 .wf-progress-card { border-radius: 22px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .wf-progress-caption { text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .01em; color: var(--muted); }
@@ -212,6 +224,10 @@ export class TripProgress {
           <span class="wf-progress-next-cta" style="transform:rotate(-90deg)">${icon('chevron', { size: 16, stroke: 2.4 })}</span>
         </button>
         <button type="button" class="wf-progress-cancel" data-role="cancel">${icon('close', { size: 13, stroke: 2.6 })} Cancel</button>
+      </div>
+      <div class="wf-pill wf-progress-location" data-role="location" hidden>
+        <span class="wf-progress-loc-dot"></span>
+        <span class="wf-progress-loc-text" data-role="loc-text"></span>
       </div>`;
     container.appendChild(this.topRoot);
 
@@ -232,6 +248,8 @@ export class TripProgress {
       </div>`;
     container.appendChild(this.bottomRoot);
 
+    this.locationEl = this.topRoot.querySelector('[data-role="location"]');
+    this.locTextEl = this.topRoot.querySelector('[data-role="loc-text"]');
     this.nextIconEl = this.topRoot.querySelector('[data-role="next-icon"]');
     this.nextKickerEl = this.topRoot.querySelector('[data-role="next-kicker"]');
     this.nextTitleEl = this.topRoot.querySelector('[data-role="next-title"]');
@@ -312,6 +330,15 @@ export class TripProgress {
     this._renderFullPath();
   }
 
+  /** The "where am I" pill: "Current Location: Floor 1, Passing by Meeting Room 3" — or "Approaching X" when the place in view is where this step is heading (place is optional). */
+  setLocation({ floor, place = null, approaching = false } = {}) {
+    if (!floor) { this.locationEl.hidden = true; return; }
+    const strong = document.createElement('strong');
+    strong.textContent = 'Current Location:';
+    this.locTextEl.replaceChildren(strong, ` ${floor}${place ? `, ${approaching ? 'Approaching' : 'Passing by'} ${place}` : ''}`);
+    this.locationEl.hidden = false;
+  }
+
   _render(progress) {
     const pct = Math.min(1, Math.max(0, progress)) * 100;
     this.fillEl.style.width = `${pct}%`;
@@ -333,6 +360,7 @@ export class TripProgress {
   }
 
   hide() {
+    this.locationEl.hidden = true;
     this.topRoot.hidden = true;
     this.bottomRoot.hidden = true;
     this._closeFullPath();

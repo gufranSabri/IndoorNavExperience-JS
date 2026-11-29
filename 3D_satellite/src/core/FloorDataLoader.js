@@ -2,7 +2,10 @@ import { resolveRoomProfile } from './roomProfiles.js';
 import { DEFAULT_START, ROOM_PROFILE } from './constants.js';
 
 async function fetchJson(url) {
-  const res = await fetch(url);
+  // 'no-cache' = always revalidate with the server. A plain static server (python -m http.server)
+  // sends no cache headers, so the browser would otherwise keep serving a floor's old JSON for
+  // a while after it is re-exported — labels and routes from the previous export.
+  const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`Failed to fetch ${url}: ${res.status} ${res.statusText}`);
   return res.json();
 }
