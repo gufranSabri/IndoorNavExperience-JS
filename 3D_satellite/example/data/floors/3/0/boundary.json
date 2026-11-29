@@ -21062,7 +21062,7 @@
         "attributes": [
           "closed"
         ],
-        "navigable": false
+        "navigable": true
       },
       {
         "id": "a98320d0-1f3c-4384-85ec-f0c865cdbd47",
@@ -23011,7 +23011,7 @@
           "private",
           "closed"
         ],
-        "navigable": true
+        "navigable": false
       },
       {
         "id": "ed850d9a-86c1-409a-a45f-ad591f3fba20",

@@ -34,5 +34,12 @@
       "y": 3399.8277,
       "label": "Kiosk 2"
     }
+  ],
+  "point-of-interest": [
+    {
+      "x": 4533.9672,
+      "y": 2181.6726,
+      "label": "Business School"
+    }
   ]
 }
