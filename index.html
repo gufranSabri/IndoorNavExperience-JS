@@ -261,13 +261,17 @@
       // reach it — set PHONE_URL to an address it can (LAN IP or deployed URL), e.g. 'http://192.168.1.20:8000/'.
       // When hosted online, leave it null: the QR then encodes the site's own address.
       const PHONE_URL = null;
-      const qr = qrcodegen.QrCode.encodeText(PHONE_URL || location.href, qrcodegen.QrCode.Ecc.MEDIUM);
-      const border = 2; // quiet zone, in modules
-      let d = '';
-      for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.getModule(x, y)) d += `M${x + border},${y + border}h1v1h-1z`;
-      const dim = qr.size + border * 2;
-      document.getElementById('qr').innerHTML =
-        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges" role="img" aria-label="QR code to open this page on a phone"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+      // Re-rendered whenever the URL changes (see setRouteUrl), so it always encodes the current link.
+      function renderQr() {
+        const qr = qrcodegen.QrCode.encodeText(PHONE_URL || location.href, qrcodegen.QrCode.Ecc.MEDIUM);
+        const border = 2; // quiet zone, in modules
+        let d = '';
+        for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.getModule(x, y)) d += `M${x + border},${y + border}h1v1h-1z`;
+        const dim = qr.size + border * 2;
+        document.getElementById('qr').innerHTML =
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${dim} ${dim}" shape-rendering="crispEdges" role="img" aria-label="QR code to open this page on a phone"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
+      }
+      renderQr();
       // The scan line sweeps the frame's full height (the frame is square; its size is set by the card's width).
       const qrFrame = document.getElementById('qr-frame');
       const setQrSweep = () => qrFrame.style.setProperty('--qr-h', `${qrFrame.clientHeight - 16}px`);
@@ -401,14 +405,46 @@
           progress.hide();
           view.clearRoute();
           setMapVisible(false);
+          setRouteUrl(null);
           tripPlanner.reset({ start: { floor: leg.floor, node: leg.toNode } });
           tripPlanner.show();
         }
       };
 
+      // ---- shareable route links: ?from=<nodeId>&to=<nodeId>[&stairs=1] ----
+      // Present only while the "Your route" page (or the trip itself) is up.
+      function setRouteUrl(startNode, destNode, preferStairs) {
+        const url = new URL(location.href);
+        if (startNode && destNode) {
+          url.searchParams.set('from', startNode.id);
+          url.searchParams.set('to', destNode.id);
+          if (preferStairs) url.searchParams.set('stairs', '1'); else url.searchParams.delete('stairs');
+        } else {
+          ['from', 'to', 'stairs'].forEach((k) => url.searchParams.delete(k));
+        }
+        history.replaceState(null, '', url);
+        renderQr();
+      }
+      function findNode(id) {
+        for (const floor of allFloors) {
+          const node = floor.nodes.find((n) => n.id === id);
+          if (node) return { floor, node };
+        }
+        return null;
+      }
+      // A link's ids, if both resolve to real places in this building (else null → normal start page).
+      function routeFromUrl() {
+        const from = params.get('from'), to = params.get('to');
+        if (!from || !to) return null;
+        const a = findNode(from), b = findNode(to);
+        if (!a || !b || a.node === b.node) return null;
+        return { startFloor: a.floor, startNode: a.node, destFloor: b.floor, destNode: b.node, preferStairs: params.get('stairs') === '1' };
+      }
+
       tripPlanner.onPlan = ({ startFloor, startNode, destFloor, destNode, preferStairs }) => {
         const plan = planTrip(startFloor, startNode, destFloor, destNode, { preferStairs });
         if (plan?.destNode) destNode = plan.destNode; // a picked "Exit" becomes the nearest exit
+        setRouteUrl(startNode, destNode, preferStairs);
         tripPlanner.hide();
         lastItineraryArgs = { plan, startFloor, startNode, destFloor, destNode };
         itinerary.show(lastItineraryArgs);
@@ -436,12 +472,15 @@
         };
         itinerary.cancelBtn.onclick = () => {
           itinerary.hide();
+          setRouteUrl(null);
           tripPlanner.reset({ start: { floor: startFloor, node: startNode } }); // keep the start, empty the destination
           tripPlanner.show();
         };
       };
 
-      disclaimer.onDismiss = () => tripPlanner.show();
+      // A shared link skips the planner and lands on "Your route" (after the disclaimer).
+      const linkedRoute = routeFromUrl();
+      disclaimer.onDismiss = () => (linkedRoute ? tripPlanner.onPlan(linkedRoute) : tripPlanner.show());
       disclaimer.show(); // shown every visit, deliberately not gated on a prior dismissal
     }
 
